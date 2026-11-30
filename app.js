@@ -307,18 +307,15 @@ function donut(items, total, label) {
   </svg>`;
 }
 
-// Top 5 categories, the rest grouped as "Everything else"
-function groupTop(items, n = 5) {
-  if (items.length <= n + 1) return items.map((x) => ({ ...x, color: x.cat.color, name: `${x.cat.icon} ${x.cat.name}` }));
-  const top = items.slice(0, n).map((x) => ({ ...x, color: x.cat.color, name: `${x.cat.icon} ${x.cat.name}` }));
-  const rest = sum(items.slice(n), (x) => x.amount);
-  return [...top, { amount: rest, color: "#94a3b8", name: "Everything else" }];
-}
-
+// Every category with spending, biggest first
 function categoryChart(items, label) {
   const total = sum(items, (x) => x.amount);
   if (!total) return `<div class="empty">Nothing here yet.</div>`;
-  const groups = groupTop(items);
+  const groups = items.map((x) => ({ ...x, color: x.cat.color, name: `${x.cat.icon} ${x.cat.name}` }));
+  const pct = (amount) => {
+    const p = (amount / total) * 100;
+    return p > 0 && p < 1 ? "<1%" : `${Math.round(p)}%`;
+  };
   return `<div class="donut-wrap">
     ${donut(groups, total, label)}
     <ul class="legend">
@@ -326,7 +323,7 @@ function categoryChart(items, label) {
         .map(
           (g) => `<li><span class="dot" style="background:${g.color}"></span>
           <span class="name">${esc(g.name)}</span>
-          <span>${Math.round((g.amount / total) * 100)}%</span></li>`
+          <span>${pct(g.amount)}</span></li>`
         )
         .join("")}
     </ul>
@@ -368,10 +365,10 @@ function progressBar(value, total) {
 }
 
 // ---------- Shared bits of UI ----------
-function txRow(t) {
+function txRow(t, alwaysShowWho = false) {
   const c = cat(t.categoryId);
   const sign = t.type === "income" ? "+" : "-";
-  const who = shared() && ui.person === "all" ? personName(personOf(t)) : "";
+  const who = shared() && (alwaysShowWho || ui.person === "all") ? personName(personOf(t)) : "";
   const sub = [who, c.name, t.method, dateLabel(t.date)].filter(Boolean).join(" · ");
   return `<li class="tx" data-action="edit-tx" data-id="${esc(t.id)}">
     <span class="tx-ico" style="background:${c.color}22">${esc(c.icon)}</span>
@@ -702,8 +699,8 @@ function renderBudgets() {
           .map((c) => {
             const b = Number(db.budgets[c.id]);
             const s = spent.get(c.id) || 0;
-            return `<div>
-              <div class="row"><span>${esc(c.icon)} ${esc(c.name)}</span><span class="small ${s > b ? "expense" : "muted"}">${esc(money(s))} / ${esc(money(b))}</span></div>
+            return `<div class="tap" data-action="open-cat-entries" data-id="${esc(c.id)}">
+              <div class="row"><span>${esc(c.icon)} ${esc(c.name)}</span><span class="small ${s > b ? "expense" : "muted"}">${esc(money(s))} / ${esc(money(b))} ›</span></div>
               ${progressBar(s, b)}
               ${s > b ? `<div class="small expense" style="margin-top:3px">Over by ${esc(money(s - b))}</div>` : ""}
             </div>`;
@@ -715,11 +712,27 @@ function renderBudgets() {
     ${
       noBudget.length
         ? `<div class="card"><h2>Spending without a budget</h2>
-        ${noBudget.map((c) => `<div class="row"><span>${esc(c.icon)} ${esc(c.name)}</span><span class="small">${esc(money(spent.get(c.id)))}</span></div>`).join("")}
+        ${noBudget.map((c) => `<div class="row tap" data-action="open-cat-entries" data-id="${esc(c.id)}"><span>${esc(c.icon)} ${esc(c.name)}</span><span class="small">${esc(money(spent.get(c.id)))} ›</span></div>`).join("")}
       </div>`
         : ""
     }
     <button class="btn block" data-action="edit-budgets">Set monthly budgets</button>`;
+}
+
+// Tap a category on the Budgets page: every entry in it for the month shown (both of you)
+function openCategoryEntries(id) {
+  const c = cat(id);
+  const list = sortTx(txInMonth(ui.month, db.transactions).filter((t) => t.categoryId === id));
+  const total = sum(list, (t) => t.amount);
+  const budget = Number(db.budgets[id]);
+  openSheet(`<h2>${esc(c.icon)} ${esc(c.name)}</h2>
+    <p class="small muted" style="margin-top:-6px">${esc(monthLabel(ui.month))} · ${list.length} ${list.length === 1 ? "entry" : "entries"} · ${esc(money(total))}${budget > 0 ? ` of ${esc(money(budget))} budget` : ""}</p>
+    ${
+      list.length
+        ? `<ul class="tx-list">${list.map((t) => txRow(t, true)).join("")}</ul>`
+        : `<div class="empty">No entries in ${esc(monthLabel(ui.month))}.</div>`
+    }
+    <div class="actions"><button class="btn secondary" data-action="close-sheet">Done</button></div>`);
 }
 
 // ----- Reports (year view + savings goals) -----
@@ -2167,6 +2180,7 @@ const actions = {
     exportCSV(db.transactions, `money-book-all-${todayISO()}.csv`);
   },
   "edit-budgets": openBudgets,
+  "open-cat-entries": (el) => openCategoryEntries(el.dataset.id),
   "open-categories": openCategories,
   "open-category-switch": openCategorySwitch,
   "apply-category-switch": applyCategorySwitch,

@@ -1,6 +1,6 @@
 // Service worker: keeps a copy of the app on the phone so it opens with no internet.
 // Bump CACHE when you change any app file, so phones pick up the new version.
-const CACHE = "money-book-v5";
+const CACHE = "money-book-v6";
 const FILES = [
   "./",
   "./index.html",

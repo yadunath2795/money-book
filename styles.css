@@ -335,9 +335,10 @@ main {
 .legend .name {
   flex: 1;
   min-width: 0;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  overflow-wrap: anywhere; /* long names like "Instamart / Zepto / Blinkit" wrap instead of being cut off */
+}
+.tap {
+  cursor: pointer;
 }
 .chart-svg {
   width: 100%;
@@ -497,7 +498,8 @@ main {
 :root[data-theme="dark"] .btn {
   color: #0b1120;
 }
-.btn.secondary {
+.btn.secondary,
+:root[data-theme="dark"] .btn.secondary {
   background: var(--bg);
   color: var(--text);
   border: 1px solid var(--line);
